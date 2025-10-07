@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multiple Antenna Communications Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Slate and Sky Blue -->
+    <!-- Application Structure Plan: The application is structured around a two-tiered selection system. The user first chooses the fundamental channel condition ('Fixed' vs. 'Fading'), as this is the most significant factor affecting system behavior and design philosophy. Then, within that context, the user selects a specific antenna configuration (SISO, SIMO, MISO, MIMO). This hierarchical approach simplifies a complex topic by preventing cognitive overload. A central, dynamic content area displays details for the selected configuration, while a persistent comparison chart provides immediate visual context against other configurations under the same channel condition. This design prioritizes comparative learning and allows users to easily switch contexts to understand the distinct advantages each technology offers. -->
+    <!-- Visualization & Content Choices: 
+    - Report Info: System configurations (SISO/SIMO/MISO/MIMO) and channel types (Fixed/Fading). Goal: Compare performance and understand core principles. Viz/Presentation: Interactive dashboard with buttons for selection, dynamically updated text sections for detailed explanation, and a central line chart. Interaction: Clicking buttons updates both the textual details and highlights the corresponding data series on the chart.
+    - Report Info: Channel capacity vs. SNR. Goal: Visually demonstrate the performance gains from multiple antennas. Viz/Presentation: Chart.js Line Chart. Interaction: The chart data updates when switching between 'Fixed' and 'Fading' channels. Highlighting a line series on configuration selection reinforces the connection between the descriptive text and quantitative performance. Justification: A line chart is the standard and most intuitive way to show this relationship.
+    - Report Info: System diagrams and mathematical models. Goal: Clearly represent the physical setup and its mathematical abstraction. Viz/Presentation: HTML/CSS flexbox diagrams and formatted `<code>` blocks. Interaction: Dynamically displayed based on user selection. Justification: This avoids static images, keeping the app lightweight and fully code-based. It's a clean way to present technical information.
+    - Library/Method: Vanilla JavaScript for state management and DOM manipulation, Chart.js for visualization. This meets the requirements and is sufficient for the application's complexity.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .math-formula {
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #e2e8f0;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        .active-channel {
+            background-color: #0284c7;
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .inactive-channel {
+            background-color: #cbd5e1;
+            color: #475569;
+        }
+        .active-config {
+            background-color: #38bdf8;
+            color: white;
+            border-color: #0284c7;
+        }
+        .inactive-config {
+            background-color: white;
+            color: #334155;
+            border-color: #cbd5e1;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+         @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <div class="container mx-auto px-4 py-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-slate-900">Exploring Multiple Antenna Communications</h1>
+            <p class="mt-2 text-lg text-slate-600">An interactive guide to SISO, SIMO, MISO, and MIMO systems in different channel conditions.</p>
+        </header>
+
+        <main>
+            <div class="bg-white rounded-xl shadow-lg p-6 md:p-8">
+                <!-- Step 1: Channel Selection -->
+                <div class="mb-8">
+                    <h2 class="text-2xl font-semibold mb-4 text-slate-800">1. Select Channel Environment</h2>
+                    <p class="text-slate-600 mb-4">The behavior of a wireless system fundamentally depends on the channel. A <span class="font-semibold">Fixed Channel</span> has constant properties (like in free space or via a cable), dominated by Additive White Gaussian Noise (AWGN). A <span class="font-semibold">Fading Channel</span> varies over time due to obstacles and reflections, causing signal strength to fluctuate randomly.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <button id="channel-fixed" class="channel-btn active-channel text-left p-6 rounded-lg transition-transform duration-200 hover:scale-105">
+                            <h3 class="text-xl font-bold">Fixed Channel (AWGN)</h3>
+                            <p class="mt-1">Signal strength is stable and predictable. Performance is limited by noise.</p>
+                        </button>
+                        <button id="channel-fading" class="channel-btn inactive-channel text-left p-6 rounded-lg transition-transform duration-200 hover:scale-105">
+                            <h3 class="text-xl font-bold">Fading Channel</h3>
+                            <p class="mt-1">Signal strength fluctuates. Performance is limited by signal dips (fades).</p>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 2: Antenna Configuration -->
+                <div class="mb-8">
+                    <h2 class="text-2xl font-semibold mb-4 text-slate-800">2. Select Antenna Configuration</h2>
+                    <p class="text-slate-600 mb-4">Choose an antenna setup to see its details and performance. The goal changes from simply increasing signal power in fixed channels to combating fading and boosting data rates in more complex scenarios.</p>
+                    <div id="config-selector" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <button class="config-btn p-4 border-2 rounded-lg font-semibold transition-colors duration-200" data-config="siso">SISO</button>
+                        <button class="config-btn p-4 border-2 rounded-lg font-semibold transition-colors duration-200" data-config="simo">SIMO</button>
+                        <button class="config-btn p-4 border-2 rounded-lg font-semibold transition-colors duration-200" data-config="miso">MISO</button>
+                        <button class="config-btn p-4 border-2 rounded-lg font-semibold transition-colors duration-200" data-config="mimo">MIMO</button>
+                    </div>
+                </div>
+                
+                <!-- Dynamic Content Display -->
+                <div id="content-display" class="bg-slate-100 p-6 rounded-lg min-h-[300px]">
+                    <!-- Content will be injected here by JS -->
+                </div>
+
+                <!-- Comparison Chart -->
+                <div class="mt-12">
+                     <h2 class="text-2xl font-semibold mb-4 text-center text-slate-800">Performance Comparison: <span id="chart-title"></span></h2>
+                     <p class="text-slate-600 mb-6 text-center max-w-3xl mx-auto">This chart illustrates the theoretical channel capacity (maximum error-free data rate) versus the Signal-to-Noise Ratio (SNR). Observe how adding antennas improves performance, especially in fading channels. The highlighted line corresponds to your selected configuration.</p>
+                    <div class="chart-container">
+                        <canvas id="capacityChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const contentData = {
+            fixed: {
+                siso: {
+                    title: 'SISO: Single-Input Single-Output',
+                    description: 'The most basic wireless system with one antenna at the transmitter (Tx) and one at the receiver (Rx). It forms the baseline for performance comparison.',
+                    model: 'y = hx + n',
+                    capacity: 'C = log₂(1 + |h|² SNR)',
+                    insights: [
+                        'Performance is directly limited by the channel gain |h| and the Signal-to-Noise Ratio (SNR).',
+                        'Simple to implement but offers no protection against poor channel conditions.',
+                        'The theoretical capacity increases logarithmically with SNR.'
+                    ],
+                    diagram: '<div class="flex items-center justify-center space-x-12"><div class="text-center"><div>🗼</div><div class="font-bold">Tx</div></div><div>〰️</div><div class="text-center"><div>🗼</div><div class="font-bold">Rx</div></div></div>'
+                },
+                simo: {
+                    title: 'SIMO: Single-Input Multiple-Output',
+                    description: 'Uses multiple antennas at the receiver to improve signal reception. The signals from each antenna are intelligently combined to increase the effective SNR.',
+                    model: 'y = hx + n (y, h, n are vectors)',
+                    capacity: 'C = log₂(1 + ||h||² SNR)',
+                    insights: [
+                        'Primary Benefit: <strong>Receiver Diversity Gain</strong>. Combines signal power from all receive antennas.',
+                        'The effective SNR scales with the number of receive antennas.',
+                        'A key technique is Maximal-Ratio Combining (MRC), which weights and sums the signals to maximize output SNR.'
+                    ],
+                    diagram: '<div class="flex items-center justify-center space-x-12"><div class="text-center"><div>🗼</div><div class="font-bold">Tx</div></div><div><div class="text-center">〰️<br>〰️</div></div><div class="text-center"><div class="flex space-x-2"><div>🗼</div><div>🗼</div></div><div class="font-bold">Rx</div></div></div>'
+                },
+                miso: {
+                    title: 'MISO: Multiple-Input Single-Output',
+                    description: 'Uses multiple antennas at the transmitter to focus signal energy towards the receiver, a technique known as beamforming.',
+                    model: 'y = hᵀwx + n',
+                    capacity: 'C = log₂(1 + ||h||² SNR)',
+                    insights: [
+                        'Primary Benefit: <strong>Transmit Array Gain</strong>. Coherently sending the same signal from multiple antennas increases the power received.',
+                        'Requires channel state information (CSI) at the transmitter to "aim" the signal correctly.',
+                        'Theoretically provides the same capacity gain as SIMO in a fixed channel.'
+                    ],
+                    diagram: '<div class="flex items-center justify-center space-x-12"><div class="text-center"><div class="flex space-x-2"><div>🗼</div><div>🗼</div></div><div class="font-bold">Tx</div></div><div><div class="text-center">〰️<br>〰️</div></div><div class="text-center"><div>🗼</div><div class="font-bold">Rx</div></div></div>'
+                },
+                mimo: {
+                    title: 'MIMO: Multiple-Input Multiple-Output',
+                    description: 'The most advanced configuration, using multiple antennas at both ends. It can dramatically increase data rates by sending multiple data streams simultaneously over the same frequency.',
+                    model: 'y = Hx + n (all terms are vectors/matrices)',
+                    capacity: 'C = Σ log₂(1 + σᵢ² SNRᵢ)',
+                    insights: [
+                        'Primary Benefit: <strong>Spatial Multiplexing Gain</strong>. The channel is decomposed into multiple parallel sub-channels.',
+                        'Capacity can scale linearly with the minimum number of transmit or receive antennas, a massive improvement over SISO.',
+                        'Can also be used for diversity gain (like SIMO/MISO) or a combination of both.'
+                    ],
+                    diagram: '<div class="flex items-center justify-center space-x-12"><div class="text-center"><div class="flex space-x-2"><div>🗼</div><div>🗼</div></div><div class="font-bold">Tx</div></div><div><div class="text-center">〰️<br>〰️</div></div><div class="text-center"><div class="flex space-x-2"><div>🗼</div><div>🗼</div></div><div class="font-bold">Rx</div></div></div>'
+                }
+            },
+            fading: {
+                siso: {
+                    title: 'SISO in a Fading Channel',
+                    description: 'Performance is highly unreliable. When the channel experiences a deep fade (low |h|), the connection can be lost entirely, regardless of transmit power.',
+                    model: 'y(t) = h(t)x(t) + n(t)',
+                    capacity: 'C = E[log₂(1 + |h|² SNR)]',
+                    insights: [
+                        'Highly susceptible to fading; performance is limited by the worst channel conditions.',
+                        'The concept of "outage probability" (the chance of the data rate falling below a target) is critical here.',
+                        'Not a practical system for reliable communication without other mitigation techniques.'
+                    ],
+                    diagram: '<div class="flex items-center justify-center space-x-12"><div class="text-center"><div>🗼</div><div class="font-bold">Tx</div></div><div>〰️<br><span class="text-red-500">fades</span></div><div class="text-center"><div>🗼</div><div class="font-bold">Rx</div></div></div>'
+                },
+                simo: {
+                    title: 'SIMO in a Fading Channel',
+                    description: 'A powerful technique to combat fading. The probability that all receive antennas experience a deep fade simultaneously is very low.',
+                    model: 'y(t) = h(t)x(t) + n(t)',
+                    capacity: 'C = E[log₂(1 + ||h||² SNR)]',
+                    insights: [
+                        'Primary Benefit: <strong>Receiver Diversity</strong>. It averages out the fading effects, making the link much more reliable.',
+                        'Drastically reduces outage probability compared to SISO.',
+                        'The more antennas, the more reliable the connection becomes. This is a foundational 3G/4G/5G technology.'
+                    ],
+                    diagram: '<div class="flex items-center justify-center space-x-12"><div class="text-center"><div>🗼</div><div class="font-bold">Tx</div></div><div><div class="text-center">〰️<br>〰️</div></div><div class="text-center"><div class="flex space-x-2"><div>🗼</div><div>🗼</div></div><div class="font-bold">Rx</div></div></div>'
+                },
+                miso: {
+                    title: 'MISO in a Fading Channel',
+                    description: 'Provides transmit diversity. By sending signals from different antennas, it increases the chance that at least one signal arrives at the receiver with good strength.',
+                    model: 'y(t) = h(t)ᵀw(t)x(t) + n(t)',
+                    capacity: 'C = E[log₂(1 + ||h||² SNR)]',
+                    insights: [
+                        'Primary Benefit: <strong>Transmit Diversity</strong>. Improves reliability, similar to SIMO.',
+                        'Can be implemented using techniques like Space-Time Coding (e.g., Alamouti code) which dont require channel knowledge at the transmitter.',
+                        'Less common in uplinks (device to tower) than SIMO, as devices prefer to save power and complexity.'
+                    ],
+                    diagram: '<div class="flex items-center justify-center space-x-12"><div class="text-center"><div class="flex space-x-2"><div>🗼</div><div>🗼</div></div><div class="font-bold">Tx</div></div><div><div class="text-center">〰️<br>〰️</div></div><div class="text-center"><div>🗼</div><div class="font-bold">Rx</div></div></div>'
+                },
+                mimo: {
+                    title: 'MIMO in a Fading Channel',
+                    description: 'The ultimate solution, offering the flexibility to trade between reliability (diversity) and data rate (spatial multiplexing).',
+                    model: 'y(t) = H(t)x(t) + n(t)',
+                    capacity: 'C = E[Σ log₂(1 + σᵢ² SNRᵢ)]',
+                    insights: [
+                        'Can provide both <strong>Diversity Gain</strong> and <strong>Spatial Multiplexing Gain</strong>.',
+                        'In rich scattering environments (common in cities), MIMO can achieve dramatic capacity increases.',
+                        'The core technology behind modern high-speed wireless standards like Wi-Fi 6 and 5G.'
+                    ],
+                    diagram: '<div class="flex items-center justify-center space-x-12"><div class="text-center"><div class="flex space-x-2"><div>🗼</div><div>🗼</div></div><div class="font-bold">Tx</div></div><div><div class="text-center">〰️<br>〰️</div></div><div class="text-center"><div class="flex space-x-2"><div>🗼</div><div>🗼</div></div><div class="font-bold">Rx</div></div></div>'
+                }
+            }
+        };
+
+        const chartData = {
+            fixed: {
+                labels: ['0', '5', '10', '15', '20', '25', '30'],
+                datasets: [
+                    { label: 'SISO', data: [0, 2.4, 3.4, 4.2, 4.8, 5.2, 5.6], borderColor: '#64748b', tension: 0.1 },
+                    { label: 'SIMO (2 Rx)', data: [0, 3.4, 4.5, 5.2, 5.8, 6.2, 6.6], borderColor: '#38bdf8', tension: 0.1 },
+                    { label: 'MISO (2 Tx)', data: [0, 3.4, 4.5, 5.2, 5.8, 6.2, 6.6], borderColor: '#fb923c', tension: 0.1 },
+                    { label: 'MIMO (2x2)', data: [0, 4.6, 6.5, 7.8, 8.8, 9.6, 10.2], borderColor: '#4ade80', tension: 0.1 }
+                ]
+            },
+            fading: {
+                labels: ['0', '5', '10', '15', '20', '25', '30'],
+                datasets: [
+                    { label: 'SISO', data: [0, 1.2, 1.8, 2.2, 2.5, 2.8, 3.0], borderColor: '#64748b', tension: 0.1 },
+                    { label: 'SIMO (2 Rx)', data: [0, 2.8, 3.9, 4.6, 5.1, 5.5, 5.8], borderColor: '#38bdf8', tension: 0.1 },
+                    { label: 'MISO (2 Tx)', data: [0, 2.8, 3.9, 4.6, 5.1, 5.5, 5.8], borderColor: '#fb923c', tension: 0.1 },
+                    { label: 'MIMO (2x2)', data: [0, 4.1, 5.9, 7.1, 8.0, 8.7, 9.3], borderColor: '#4ade80', tension: 0.1 }
+                ]
+            }
+        };
+
+        let currentChannel = 'fixed';
+        let currentConfig = 'siso';
+        let capacityChart;
+
+        const contentDisplay = document.getElementById('content-display');
+        const channelButtons = document.querySelectorAll('.channel-btn');
+        const configButtons = document.querySelectorAll('.config-btn');
+        const chartTitle = document.getElementById('chart-title');
+
+        function renderContent() {
+            const data = contentData[currentChannel][currentConfig];
+            contentDisplay.innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="md:col-span-2">
+                        <h3 class="text-2xl font-bold text-sky-700 mb-2">${data.title}</h3>
+                        <p class="text-slate-600 mb-4">${data.description}</p>
+                        <div class="space-y-3">
+                            <div>
+                                <h4 class="font-semibold text-slate-700">System Model:</h4>
+                                <p><code class="math-formula">${data.model}</code></p>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-slate-700">Channel Capacity:</h4>
+                                <p><code class="math-formula">${data.capacity}</code></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex flex-col justify-between">
+                         <div>
+                            <h4 class="font-semibold text-slate-700 mb-2">System Diagram:</h4>
+                            <div class="bg-white p-4 rounded-lg shadow-inner text-4xl">${data.diagram}</div>
+                         </div>
+                    </div>
+                </div>
+                 <div class="mt-6 border-t border-slate-300 pt-4">
+                     <h4 class="font-semibold text-slate-700 mb-2">Key Insights:</h4>
+                        <ul class="list-disc list-inside space-y-2 text-slate-600">
+                            ${data.insights.map(item => `<li>${item}</li>`).join('')}
+                        </ul>
+                </div>
+            `;
+        }
+
+        function updateUI() {
+            channelButtons.forEach(btn => {
+                btn.classList.toggle('active-channel', btn.id === `channel-${currentChannel}`);
+                btn.classList.toggle('inactive-channel', btn.id !== `channel-${currentChannel}`);
+            });
+            configButtons.forEach(btn => {
+                btn.classList.toggle('active-config', btn.dataset.config === currentConfig);
+                btn.classList.toggle('inactive-config', btn.dataset.config !== currentConfig);
+            });
+            renderContent();
+            updateChart();
+            highlightChartLine();
+        }
+
+        function updateChart() {
+            chartTitle.textContent = currentChannel.charAt(0).toUpperCase() + currentChannel.slice(1) + ' Channel';
+            const data = chartData[currentChannel];
+            if(capacityChart) {
+                capacityChart.data.labels = data.labels;
+                capacityChart.data.datasets = data.datasets.map(ds => ({...ds, borderWidth: 2, pointRadius: 3}));
+                capacityChart.update();
+            }
+        }
+        
+        function highlightChartLine() {
+            if (!capacityChart) return;
+            const configIndex = ['siso', 'simo', 'miso', 'mimo'].indexOf(currentConfig);
+            capacityChart.data.datasets.forEach((dataset, index) => {
+                if (index === configIndex) {
+                    dataset.borderWidth = 5;
+                    dataset.pointRadius = 6;
+                } else {
+                    dataset.borderWidth = 2;
+                    dataset.pointRadius = 3;
+                }
+            });
+            capacityChart.update();
+        }
+
+        channelButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentChannel = btn.id.split('-')[1];
+                updateUI();
+            });
+        });
+
+        configButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentConfig = btn.dataset.config;
+                configButtons.forEach(b => {
+                    b.classList.toggle('active-config', b === btn);
+                    b.classList.toggle('inactive-config', b !== btn);
+                });
+                renderContent();
+                highlightChartLine();
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const ctx = document.getElementById('capacityChart').getContext('2d');
+            capacityChart = new Chart(ctx, {
+                type: 'line',
+                data: chartData[currentChannel],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Channel Capacity (bits/s/Hz)',
+                                font: { size: 14 }
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Signal-to-Noise Ratio (SNR) in dB',
+                                font: { size: 14 }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += context.parsed.y.toFixed(2) + ' bits/s/Hz';
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            updateUI();
+        });
+    </script>
+</body>
+</html>
